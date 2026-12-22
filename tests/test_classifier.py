@@ -1,3 +1,5 @@
+import json
+
 import numpy as np
 import pytest
 import torch
@@ -5,7 +7,7 @@ from conftest import build
 from tokenizers import Tokenizer, models, pre_tokenizers
 from transformers import PreTrainedTokenizerFast
 
-from toplabel import LabelRanker
+from toplabel import LabelRanker, cli
 
 LABELS = ["card lost", "card", "card late", "top up", "top up failed", "refund"]
 WORDS = "card lost late top up failed refund my is where the money ? hello N/A ... text :".split()
@@ -92,6 +94,38 @@ def test_check_passes_and_catches_a_model_that_ignores_the_mask(ranker):
     ranker.model.forward = broken
     with pytest.raises(RuntimeError, match="off by"):
         ranker.check()
+
+
+def test_cli(ranker, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "_load", lambda args: ranker)
+    data = tmp_path / "in.jsonl"
+    data.write_text("\n".join(json.dumps({"text": t, "label": "refund"}) for t in TEXTS))
+    common = ["--model", "m", "--labels", "l", "--input", str(data)]
+    assert cli.main(["predict", *common, "--top-k", "2"]) == 0
+    lines = [json.loads(s) for s in capsys.readouterr().out.splitlines()]
+    assert [x["label"] for x in lines] == [p.label for p in ranker.predict(TEXTS)]
+    assert len(lines[0]["top"]) == 2
+    assert cli.main(["audit", *common]) == 0
+    report = json.loads(capsys.readouterr().out)
+    exact, greedy = [p.index for p in ranker.predict(TEXTS)], ranker.greedy(TEXTS)
+    assert report["greedy_picks_another_label"] == np.mean(np.array(exact) != np.array(greedy))
+    assert report["accuracy_exact"] == np.mean([i == 5 for i in exact])
+
+
+@pytest.mark.parametrize(
+    "content, message",
+    [("", "no rows"), ("{", "not valid JSON"), ('{"a": 1}', "text"), ("[1]", "text")],
+)
+def test_cli_bad_input(tmp_path, content, message):
+    f = tmp_path / "x.jsonl"
+    f.write_text(content)
+    with pytest.raises(SystemExit, match=message):
+        cli.read_rows(str(f))
+
+
+def test_cli_unknown_gold_label():
+    with pytest.raises(SystemExit, match="row 1"):
+        cli.gold([{"text": "a", "label": "nope"}], LABELS, "f")
 
 
 def test_half_precision_widens_the_tie_band(tokenizer, ranker):

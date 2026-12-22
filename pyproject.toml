@@ -11,6 +11,9 @@ license = "MIT"
 requires-python = ">=3.11"
 dependencies = ["numpy>=1.26", "torch>=2.4", "transformers>=5.0"]
 
+[project.scripts]
+toplabel = "toplabel.cli:main"
+
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]
 bench = ["pandas>=2.2", "pyarrow>=16"]
