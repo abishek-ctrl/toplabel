@@ -46,10 +46,10 @@ Seconds per text, Qwen2.5-0.5B, M1 Pro GPU, machine otherwise idle (`benchmarks/
 
 | labels | toplabel | every label, same engine | [CAPPr](https://github.com/kddubey/cappr) | greedy (often wrong) |
 |---|---|---|---|---|
-| 77 | **0.056** | 0.106 (1.9x) | 0.605 (11x) | 0.020 |
-| 150 | **0.034** | 0.128 (3.8x) | 0.949 (28x) | 0.016 |
-| 219 | **0.066** | 0.237 (3.6x) | over 7 GB, stopped | 0.042 |
-| 3,007 | **0.046** | 5.12 (110x) | over 7 GB, stopped | 0.037 |
+| 77 | **0.055** | 0.103 (1.9x) | 0.522 (9.5x) | 0.019 |
+| 150 | **0.030** | 0.134 (4.5x) | 0.881 (29x) | 0.016 |
+| 219 | **0.071** | 0.233 (3.3x) | over 7 GB, stopped | 0.046 |
+| 3,007 | **0.046** | 5.05 (110x) | over 7 GB, stopped | 0.037 |
 
 "Every label, same engine" is the fairest rival: it also shares prefixes and batches, and got the best of up to six batch sizes. On 77 labels it is only twice as slow. The gap comes from size.
 
