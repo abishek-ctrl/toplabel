@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+import torch
 from conftest import build
 from tokenizers import Tokenizer, models, pre_tokenizers
 from transformers import PreTrainedTokenizerFast
@@ -78,3 +79,25 @@ def test_empty_input_and_bad_arguments(ranker, tokenizer):
 
 def test_braces_in_text_are_left_alone(ranker):
     assert ranker.encode("{text} {0}") == ranker.tokenizer("text : {text} {0} ?")["input_ids"]
+
+
+def test_check_passes_and_catches_a_model_that_ignores_the_mask(ranker):
+    assert ranker.check() < 1e-4
+    forward = ranker.model.forward
+
+    def broken(*args, attention_mask=None, **kwargs):
+        return forward(*args, **kwargs)
+
+    broken.__signature__ = __import__("inspect").signature(forward)
+    ranker.model.forward = broken
+    with pytest.raises(RuntimeError, match="off by"):
+        ranker.check()
+
+
+def test_half_precision_widens_the_tie_band(tokenizer, ranker):
+    assert ranker.noise == 1e-3
+    half = LabelRanker(build("llama", 3).to(torch.bfloat16), tokenizer, LABELS, "text : {text} ?")
+    assert half.noise == 0.1
+    assert half.check() < 0.5
+    for p in half.predict(TEXTS):
+        assert p.tie == (p.margin < 0.1)

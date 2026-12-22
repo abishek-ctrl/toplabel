@@ -149,3 +149,30 @@ class LabelRanker:
         accuracy = {float(s): float(np.mean((base - s * prior).argmax(1) == y)) for s in strengths}
         self.set_prior(prior, max(accuracy, key=accuracy.get))
         return accuracy
+
+    # self-check ----------------------------------------------------------------------------
+
+    @torch.inference_mode()
+    def check(self, text: str = "hello", labels: int = 4, tolerance: float | None = None) -> float:
+        """Compare the tree pass with plain scoring, one label at a time.
+
+        Raises if this model does not honour custom attention masks or positions. Those errors
+        are whole nats, so the default tolerance leaves room for rounding: 0.02 in full
+        precision, 0.5 in half.
+        """
+        if tolerance is None:
+            tolerance = 0.02 if self.noise < 0.01 else 0.5
+        prompt, tree = self.encode(text), self.score_all([text])[0]
+        worst = 0.0
+        for y in np.linspace(0, len(self.labels) - 1, min(labels, len(self.labels))).astype(int):
+            node, path = int(self.trie.leaf_node[y]), []
+            while node:
+                path.append(int(self.trie.token[node]))
+                node = int(self.trie.parent[node])
+            ids = torch.tensor([prompt + path[::-1]], device=self.model.device)
+            logp = self.model(input_ids=ids).logits[0].float().log_softmax(-1)
+            at = torch.arange(len(prompt) - 1, ids.shape[1] - 1, device=ids.device)
+            worst = max(worst, abs(float(logp[at, ids[0, len(prompt) :]].sum()) - tree[y]))
+        if worst > tolerance:
+            raise RuntimeError(f"tree scoring is off by {worst:.3f} nats on this model")
+        return worst
