@@ -1,0 +1,63 @@
+import numpy as np
+import pytest
+from conftest import build
+from tokenizers import Tokenizer, models, pre_tokenizers
+from transformers import PreTrainedTokenizerFast
+
+from toplabel import LabelRanker
+
+LABELS = ["card lost", "card", "card late", "top up", "top up failed", "refund"]
+WORDS = "card lost late top up failed refund my is where the money ? hello N/A ... text :".split()
+
+
+@pytest.fixture(scope="module")
+def tokenizer():
+    vocab = {w: i for i, w in enumerate(["<unk>", "<end>", *WORDS])}
+    tok = Tokenizer(models.WordLevel(vocab, unk_token="<unk>"))
+    tok.pre_tokenizer = pre_tokenizers.WhitespaceSplit()
+    return PreTrainedTokenizerFast(tokenizer_object=tok, unk_token="<unk>", eos_token="<end>")
+
+
+@pytest.fixture
+def ranker(tokenizer):
+    return LabelRanker(build("llama", 3), tokenizer, LABELS, "text : {text} ?")
+
+
+TEXTS = ["where is my card", "the money is late", "refund", "top up my card ?"]
+
+
+def test_predict_agrees_with_scoring_everything(ranker):
+    full = ranker.score_all(TEXTS)
+    assert full.shape == (4, 6)
+    for pred, row in zip(ranker.predict(TEXTS, top_k=3), full, strict=True):
+        assert pred.index == row.argmax() and pred.label == LABELS[row.argmax()]
+        assert [s for s, _ in pred.top] == [LABELS[i] for i in np.argsort(-row)[:3]]
+        p = np.exp(row - np.logaddexp.reduce(row)).max()
+        assert pred.probability[0] - 1e-6 <= p <= pred.probability[1] + 1e-6
+        assert not pred.tie
+
+
+def test_top_k_larger_than_label_count(ranker):
+    pred = ranker.predict(TEXTS[:1], top_k=99)[0]
+    assert len(pred.top) == len(LABELS)
+    assert pred.nodes_read == len(ranker.trie.internal)
+
+
+def test_mean_scoring(tokenizer):
+    r = LabelRanker(build("llama", 3), tokenizer, LABELS, scoring="mean")
+    want = (r.score_all(TEXTS) / r.trie.length).argmax(1)
+    got = r.predict(TEXTS)
+    assert [p.index for p in got] == want.tolist()
+    assert got[0].probability is None
+
+
+def test_empty_input_and_bad_arguments(ranker, tokenizer):
+    assert ranker.predict([]) == []
+    with pytest.raises(ValueError, match="top_k"):
+        ranker.predict(TEXTS, top_k=0)
+    with pytest.raises(ValueError, match="slot"):
+        LabelRanker(ranker.model, tokenizer, LABELS, "no slot")
+
+
+def test_braces_in_text_are_left_alone(ranker):
+    assert ranker.encode("{text} {0}") == ranker.tokenizer("text : {text} {0} ?")["input_ids"]
