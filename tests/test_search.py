@@ -5,10 +5,10 @@ import random
 import numpy as np
 import pytest
 import torch
-from conftest import END, random_labels, random_prompts
+from conftest import END, build, random_labels, random_prompts
 
 from toplabel.engine import Engine
-from toplabel.search import BestFirst, Exhaustive, Scoring
+from toplabel.search import BestFirst, Exhaustive, Greedy, Scoring
 from toplabel.trie import LabelTrie
 
 
@@ -97,6 +97,31 @@ def test_batching_does_not_change_answers(llama):
         assert x.search.top()[0][0] == y.search.top()[0][0]
         assert x.search.top()[0][1] == pytest.approx(y.search.top()[0][1], abs=1e-5)
         assert x.nodes_read == y.nodes_read
+
+
+@torch.no_grad()
+def test_greedy_matches_step_by_step_argmax_and_can_be_wrong():
+    model, wrong = build("llama", seed=3), 0
+    for seed in range(12):
+        rng = random.Random(seed)
+        labels, prompts = random_labels(rng, 30), random_prompts(rng, 4)
+        trie = LabelTrie(labels, END)
+        engine = Engine(model, trie)
+        got = [r.search.label for r in engine.run(prompts, lambda t=trie: Greedy(t))]
+        for p, g in zip(prompts, got, strict=True):
+            left, step = [lab + [END] for lab in labels], 0
+            seq: list[int] = []
+            while True:
+                logits = model(input_ids=torch.tensor([p + seq])).logits[0, -1]
+                options = sorted({s[step] for s in left})
+                t = max(options, key=lambda t: float(logits[t]))
+                seq, left = seq + [t], [s for s in left if s[step] == t]
+                step += 1
+                if t == END:
+                    break
+            assert labels[g] + [END] == seq
+            wrong += g != int(plain_scores(model, p, labels).argmax())
+    assert wrong > 0
 
 
 def test_offset_must_match_labels():

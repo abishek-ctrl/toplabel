@@ -128,6 +128,24 @@ class BestFirst:
         return [(int(self.labels[i]), float(self.score[i])) for i in order]
 
 
+class Greedy:
+    """The usual shortcut: take the best allowed token at every step and never go back."""
+
+    def __init__(self, trie: LabelTrie):
+        self.t, self.done, self.label, self._next = trie, False, -1, None
+
+    def expand(self, node: int, child_logp: np.ndarray) -> None:
+        i = int(np.argmax(child_logp))
+        child = int(self.t.start[node]) + i
+        if self.t.leaf[child] >= 0:
+            self.label, self.done = int(self.t.leaf[child]), True
+        else:
+            self._next = (self.t.forced_run(child), float(child_logp[i]))
+
+    def next_reads(self) -> list[tuple[list[int], float]]:
+        return [] if self.done else [self._next]
+
+
 class Exhaustive:
     """Read the whole tree, level by level."""
 
