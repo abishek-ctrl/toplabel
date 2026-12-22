@@ -1,0 +1,1 @@
+{"model": "BAAI/bge-small-en-v1.5", "banking77": {"accuracy": 68.0, "texts": 400}, "clinc150": {"accuracy": 73.25, "texts": 400}, "dbpedia219": {"accuracy": 65.0, "texts": 300}, "esco3007": {"accuracy": 95.66666666666667, "texts": 300}}
