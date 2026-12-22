@@ -61,6 +61,7 @@ class LabelRanker:
         self.trie = LabelTrie(tokens, end)
         self.engine = Engine(model, self.trie, batch_size)
         self.offset = np.zeros(len(self.labels))
+        self.prior_strength = 0.0
         # how far two correct ways of computing the same score can differ
         self.noise = 1e-3 if self.engine.dtype in (torch.float32, torch.float64) else 0.1
 
@@ -122,3 +123,29 @@ class LabelRanker:
         """Log probability of every label for every text, by reading the whole tree."""
         rows = self.read_everything(texts)
         return np.array([row.search.label_logp() for row in rows]).reshape(-1, len(self.labels))
+
+    # prior correction ----------------------------------------------------------------------
+
+    def label_prior(self, blank_texts: Sequence[str] = ("N/A", "", "...")) -> np.ndarray:
+        """How much the model likes each label before seeing a real text."""
+        logp = self.score_all(blank_texts)
+        prior = np.logaddexp.reduce(logp, axis=0) - np.log(len(logp))
+        return prior / self.trie.length if self.scoring == "mean" else prior
+
+    def set_prior(self, prior: np.ndarray, strength: float) -> None:
+        self.offset, self.prior_strength = -strength * np.asarray(prior, float), float(strength)
+
+    def fit_prior(
+        self,
+        texts: Sequence[str],
+        labels: Sequence[int],
+        strengths: Sequence[float] = tuple(np.linspace(0, 1, 11)),
+    ) -> dict[float, float]:
+        """Pick how strongly to subtract the prior, by accuracy on a few labelled texts."""
+        if len(texts) != len(labels) or not len(texts):
+            raise ValueError("need the same number of texts and labels, at least one")
+        prior, logp, y = self.label_prior(), self.score_all(texts), np.asarray(labels)
+        base = logp / self.trie.length if self.scoring == "mean" else logp
+        accuracy = {float(s): float(np.mean((base - s * prior).argmax(1) == y)) for s in strengths}
+        self.set_prior(prior, max(accuracy, key=accuracy.get))
+        return accuracy

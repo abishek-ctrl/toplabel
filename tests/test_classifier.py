@@ -43,6 +43,23 @@ def test_top_k_larger_than_label_count(ranker):
     assert pred.nodes_read == len(ranker.trie.internal)
 
 
+def test_prior_changes_scores_but_stays_exact(ranker):
+    prior = ranker.label_prior()
+    ranker.set_prior(prior, 0.7)
+    want = (ranker.score_all(TEXTS) - 0.7 * prior).argmax(1)
+    assert [p.index for p in ranker.predict(TEXTS)] == want.tolist()
+
+
+def test_fit_prior_never_hurts_on_the_tuning_texts(ranker):
+    y = [0, 2, 5, 3]
+    before = np.mean([p.index == t for p, t in zip(ranker.predict(TEXTS), y, strict=True)])
+    accuracy = ranker.fit_prior(TEXTS, y)
+    after = np.mean([p.index == t for p, t in zip(ranker.predict(TEXTS), y, strict=True)])
+    assert after == max(accuracy.values()) >= before
+    with pytest.raises(ValueError, match="same number"):
+        ranker.fit_prior(TEXTS, [0])
+
+
 def test_mean_scoring(tokenizer):
     r = LabelRanker(build("llama", 3), tokenizer, LABELS, scoring="mean")
     want = (r.score_all(TEXTS) / r.trie.length).argmax(1)
