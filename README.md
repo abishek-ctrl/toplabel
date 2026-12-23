@@ -15,7 +15,7 @@ p = ranker.predict(["my card never turned up"])[0]
 p.label, p.probability, p.margin, p.nodes_read
 ```
 
-`p.probability` is a guaranteed range for the winner's share among your labels. `p.coverage` is a guaranteed range for how likely the model was to answer with *any* of your labels, which is low when the text fits none of them.
+`p.probability` is a guaranteed range for the winner's share among your labels. It can be wide, because the search stops as soon as the winner is certain; `predict(..., prob_tol=0.01)` reads on until it is narrow. With a label correction set, it is the share after the correction. `p.coverage` is a guaranteed range for how likely the model was to answer with *any* of your labels, which is low when the text fits none of them.
 
 ## Results
 
