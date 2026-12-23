@@ -32,17 +32,17 @@ Two small models, four public label sets, held-out texts. "Wrong pick" means not
 | article categories (219) | SmolLM2-360M | 66% | 13% | 6.9% | 31% | 55% | 66% |
 | job titles (3,007) | SmolLM2-360M | 25% | 0% | 0.4% | 69% | 78% | – |
 
-- **Exact means exact.** On all 2,548 texts where every label was also scored by brute force, the answers agreed, ties included, and the reported ranges always contained the true value.
-- **Beam search is not a fix.** Width 16 still picked wrong on up to 20% of texts, and it cannot tell you when.
+- **Exact means exact.** On all 2,548 texts where every label was also scored by brute force (for the job titles, only the first 24 with each model), the answers agreed, ties included, and the reported ranges always contained the true value.
+- **Beam search is not a fix.** Width 16 still picked wrong on up to 20% of texts, and it cannot tell you when. (Its 0% on job titles is from those 24 texts.)
 - **Listing the labels in the prompt helps greedy a lot.** With all 77 banking intents in the prompt (Qwen), greedy picked wrong on 19%, beam search of width 4 was always right, and exact search alone was no more accurate than greedy (+1.7 points, 95% interval −1.3 to +4.7). If your list is short enough to put in the prompt, do that first.
 
 ### Correcting for favourite labels
 
-A model likes some labels before it has read anything. `ranker.fit_prior(texts, labels)` measures that on blank inputs and uses a small labelled sample (100 texts here) to choose how much of it to subtract. The search stays exact, because the correction goes into the bound. In the six runs that had a tuning sample it added 6 to 26 points on top of exact search. It does need those labels: subtracting the full amount without tuning made three of the six runs worse than no correction.
+A model likes some labels before it has read anything. `ranker.fit_prior(texts, labels)` measures that on blank inputs and uses a small labelled sample (100 texts here) to choose how much of it to subtract. The search stays exact, because the correction goes into the bound. In the six runs that had a tuning sample it added 6 to 26 points on top of exact search. It does need those labels: on the samples, subtracting the full amount was worse than no correction in three of the six runs.
 
 ### Speed
 
-Seconds per text, Qwen2.5-0.5B, M1 Pro GPU, machine otherwise idle (`benchmarks/speed.py`).
+Seconds per text, Qwen2.5-0.5B, M1 Pro GPU, machine otherwise idle (`benchmarks/speed.py`). Averages over 48 texts, 16 for the job titles, and 8 for CAPPr.
 
 | labels | toplabel | every label, same engine | [CAPPr](https://github.com/kddubey/cappr) | greedy (often wrong) |
 |---|---|---|---|---|
@@ -55,7 +55,7 @@ Seconds per text, Qwen2.5-0.5B, M1 Pro GPU, machine otherwise idle (`benchmarks/
 
 ## Should you use this at all?
 
-If you only want the most accurate classifier, probably not with a model this small. An embedding model that picks the nearest label name (bge-small, no training, far cheaper) scored 68, 73, 65 and 96% on the same texts, better than either small LLM here on three of the four sets even after correction and level on the fourth.
+If you only want the most accurate classifier, probably not with a model this small. An embedding model that picks the nearest label name (bge-small, no training, far cheaper) scored 68, 73, 65 and 96% on the same texts, better than either small LLM here on three of the four sets, corrected where there was a tuning sample, and level with the better one on the fourth.
 
 toplabel is for when an LLM is already doing the job: structured output, routing inside an agent, a prompt that carries instructions an embedding cannot follow, or a fine-tuned model whose real ranking you want to see.
 
@@ -80,7 +80,7 @@ toplabel audit   --model MODEL --labels labels.txt --input texts.jsonl     # how
 - It needs a Hugging Face causal LM that accepts custom 4D attention masks and positions. Recurrent and most hybrid models do not. `check()` compares the tree pass with plain scoring and raises if they disagree. Tested on Llama, Qwen2 and GPT-2 style models.
 - In half precision, scores carry rounding noise of up to about 0.1. `p.tie` is set when the lead is smaller than that.
 - Long labels are less likely than short ones by nature. `scoring="mean"` compares per-token averages instead, with its own valid bound.
-- It gets slow when the model is unsure everywhere. On the hardest text in these tests it read 68% of the tree.
+- It gets slow when the model is unsure everywhere. On the hardest text in these tests it read 68% of the tree, and 93% with a label correction, which loosens the bound.
 
 ## Prior work
 
