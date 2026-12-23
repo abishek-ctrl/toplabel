@@ -8,11 +8,31 @@ version = "0.1.0"
 description = "Find the label a language model really ranks first, without scoring every label"
 readme = "README.md"
 license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Abishek M" }]
+keywords = ["llm", "classification", "zero-shot", "label search", "transformers", "pytorch"]
 requires-python = ">=3.11"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = ["numpy>=1.26", "torch>=2.4", "transformers>=5.0"]
 
 [project.scripts]
 toplabel = "toplabel.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/abishek-ctrl/toplabel"
+Repository = "https://github.com/abishek-ctrl/toplabel"
+Issues = "https://github.com/abishek-ctrl/toplabel/issues"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]
