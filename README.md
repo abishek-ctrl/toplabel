@@ -84,6 +84,8 @@ toplabel audit   --model MODEL --labels labels.txt --input texts.jsonl     # how
 
 ## Prior work
 
+[SGLang](https://github.com/sgl-project/sglang)'s `gen(..., choices=[...])` also scores every option instead of decoding greedily, with three ways to choose between them. If you already serve with SGLang and have a short list of options, use that. toplabel is for long lists, where scoring every label is slow.
+
 Scoring completions properly instead of decoding greedily is [CAPPr](https://github.com/kddubey/cappr)'s idea; it scores all of them. [arXiv 2611.25289](https://arxiv.org/abs/2611.25289) scores labels over the whole token tree. [BEAVER](https://arxiv.org/abs/2512.05439) uses prefix probabilities as bounds, to verify constraints. Subtracting a label prior is the calibration idea from [Zhao et al. 2021](https://arxiv.org/abs/2102.09690). What is new here is the combination: best-first search with a stopping proof, over many texts and branches in one masked pass, with the correction inside the bound.
 
 ## Install and test
